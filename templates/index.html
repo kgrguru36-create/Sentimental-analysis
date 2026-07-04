@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Products - E-Commerce Store{% endblock %}
+{% block content %}
+<div class="jumbotron bg-light p-5 rounded-lg mb-5">
+    <h1 class="display-4">Welcome to Our Store</h1>
+    <p class="lead">Discover amazing products with verified customer reviews & sentiment analysis</p>
+</div>
+<div class="row mb-5">
+    <div class="col-12">
+        <div class="sentiment-stats">
+            <div class="stat-item"><div class="stat-number" id="total-reviews">0</div><div class="stat-label">Total Reviews</div></div>
+            <div class="stat-item"><div class="stat-number" style="color: var(--positive-color);" id="positive-count">0</div><div class="stat-label">Positive 😊</div></div>
+            <div class="stat-item"><div class="stat-number" style="color: var(--negative-color);" id="negative-count">0</div><div class="stat-label">Negative 😞</div></div>
+            <div class="stat-item"><div class="stat-number" style="color: var(--neutral-color);" id="neutral-count">0</div><div class="stat-label">Neutral 😐</div></div>
+        </div>
+    </div>
+</div>
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="input-group">
+            <input type="text" class="form-control" id="search-input" placeholder="Search products...">
+            <button class="btn btn-primary" id="search-btn">Search</button>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <select class="form-control" id="category-filter">
+            <option value="">All Categories</option>
+            <option value="Electronics">Electronics</option>
+            <option value="Accessories">Accessories</option>
+        </select>
+    </div>
+</div>
+<div id="products" class="row">
+    <div class="col-12 text-center loading"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div><p>Loading products...</p></div>
+</div>
+<div class="modal fade" id="reviewModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Product Review</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="review-form">
+                    <input type="hidden" id="product-id" value="">
+                    <div class="form-group"><label for="customer-name">Your Name</label><input type="text" class="form-control" id="customer-name" required></div>
+                    <div class="form-group"><label for="rating">Rating (1-5 stars)</label>
+                    <select class="form-control" id="rating" required>
+                        <option value="">Select rating...</option>
+                        <option value="5">⭐⭐⭐⭐⭐ Excellent</option>
+                        <option value="4">⭐⭐⭐⭐ Good</option>
+                        <option value="3">⭐⭐⭐ Average</option>
+                        <option value="2">⭐⭐ Poor</option>
+                        <option value="1">⭐ Terrible</option>
+                    </select></div>
+                    <div class="form-group"><label for="comment">Your Review</label><textarea class="form-control" id="comment" rows="4" placeholder="Share your experience..." required></textarea></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="submit-review">Submit Review</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const API_BASE = '/api';
+function loadStatistics() {
+    fetch(`${API_BASE}/sentiment-stats`).then(r=>r.json()).then(d=>{document.getElementById('total-reviews').textContent=d.total_reviews;document.getElementById('positive-count').textContent=d.positive;document.getElementById('negative-count').textContent=d.negative;document.getElementById('neutral-count').textContent=d.neutral;});
+}
+function loadProducts(category='') {
+    let url=`${API_BASE}/products`;if(category)url+=`?category=${category}`;fetch(url).then(r=>r.json()).then(p=>{displayProducts(p);}).catch(e=>{console.error(e);document.getElementById('products').innerHTML='<div class="col-12 alert alert-danger">Error loading products</div>';});
+}
+function displayProducts(products) {
+    const container=document.getElementById('products');if(products.length===0){container.innerHTML='<div class="col-12 alert alert-info">No products found</div>';return;}container.innerHTML=products.map(p=>`<div class="col-md-4 col-lg-3 mb-4"><div class="card product-card h-100"><img src="${p.image_url}" class="product-image" alt="${p.name}"><div class="product-info"><h5 class="card-title">${p.name}</h5><p class="card-text text-muted small">${p.description.substring(0,60)}...</p><div class="price mb-2">$${p.price.toFixed(2)}</div><div class="rating mb-2"><i class="fas fa-star"></i> ${p.rating} <small class="text-muted">(${p.review_count} reviews)</small></div><div class="d-grid gap-2"><button class="btn btn-primary btn-sm" onclick="viewProduct(${p.id})">View Details</button><button class="btn btn-outline-primary btn-sm" onclick="openReviewModal(${p.id})">Add Review</button></div></div></div></div>`).join('');
+}
+function viewProduct(id){window.location.href=`/product/${id}`;}
+function openReviewModal(id){document.getElementById('product-id').value=id;document.getElementById('review-form').reset();new bootstrap.Modal(document.getElementById('reviewModal')).show();}
+document.getElementById('submit-review').addEventListener('click',function(){const pid=document.getElementById('product-id').value;const cn=document.getElementById('customer-name').value;const r=document.getElementById('rating').value;const c=document.getElementById('comment').value;if(!cn||!r||!c){alert('Please fill all fields');return;}fetch(`${API_BASE}/reviews`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product_id:pid,customer_name:cn,rating:parseInt(r),comment:c})}).then(resp=>resp.json()).then(d=>{alert('Review submitted!');bootstrap.Modal.getInstance(document.getElementById('reviewModal')).hide();loadProducts();loadStatistics();}).catch(e=>{console.error(e);alert('Error submitting review');});});
+document.getElementById('category-filter').addEventListener('change',function(){loadProducts(this.value);});
+document.getElementById('search-btn').addEventListener('click',function(){const st=document.getElementById('search-input').value.toLowerCase();fetch(`${API_BASE}/products`).then(r=>r.json()).then(ps=>{const f=ps.filter(p=>p.name.toLowerCase().includes(st)||p.description.toLowerCase().includes(st));displayProducts(f);});});
+document.addEventListener('DOMContentLoaded',function(){loadProducts();loadStatistics();});
+</script>
+{% endblock %}
